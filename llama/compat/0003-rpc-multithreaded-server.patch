@@ -1,7 +1,8 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
+index 40a41f274..c610e6d8a 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
-@@ -14,6 +14,7 @@
+@@ -17,6 +17,7 @@
  #include <future>
  #include <memory>
  #include <mutex>
@@ -9,7 +10,7 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
  #include <unordered_map>
  #include <unordered_set>
  #include <cstring>
-@@ -90,11 +91,13 @@
+@@ -125,11 +126,13 @@ struct rpc_msg_hello_req {
      uint8_t conn_caps[RPC_CONN_CAPS_SIZE];
  };
  
@@ -24,9 +25,9 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
      uint8_t conn_caps[RPC_CONN_CAPS_SIZE];
  };
  
-@@ -341,10 +344,14 @@
- 
- // RPC client-side implementation
+@@ -417,10 +420,14 @@ static inline void rpc_cpu_relax() {
+ #endif
+ }
  
 +// Per-endpoint cache capability flag, set during negotiate_hello.
 +static std::unordered_map<std::string, bool> endpoint_has_cache;
@@ -40,7 +41,7 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
      rpc_msg_hello_req request = {};
      rpc_msg_hello_rsp response = {};
  
-@@ -360,6 +367,11 @@
+@@ -436,6 +443,11 @@ static bool negotiate_hello(const std::shared_ptr<socket_t> & sock) {
      }
  
      sock->update_caps(response.conn_caps);
@@ -49,10 +50,10 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
 +        std::lock_guard<std::mutex> lock(endpoint_has_cache_mutex);
 +        endpoint_has_cache[endpoint] = (response.flags & RPC_HELLO_FLAG_HAS_CACHE) != 0;
 +    }
+     LOG_DBG("[%s] handshake ok: server version %d.%d.%d, transport: %s\n",
+             __func__, response.major, response.minor, response.patch, sock->transport_name());
      return true;
- }
- 
-@@ -412,6 +424,9 @@
+@@ -500,6 +512,9 @@ public:
      void send(enum rpc_cmd cmd, std::shared_ptr<const void> input, size_t input_size, void * output, size_t output_size);
      void send_async(enum rpc_cmd cmd, std::shared_ptr<const void> input, size_t input_size);
      void send_async(enum rpc_cmd cmd, std::shared_ptr<const void> input, size_t input_size, void * output, size_t output_size);
@@ -62,7 +63,7 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
  
      ggml_backend_event_t event_new(ggml_backend_dev_t dev);
      void event_free(ggml_backend_event_t event);
-@@ -432,6 +447,13 @@
+@@ -523,6 +538,13 @@ private:
          void                        * output;
          size_t                        output_size;
          std::promise<void>            completion;
@@ -76,7 +77,7 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
      };
      using rpc_msg_ptr   = std::shared_ptr<rpc_msg>;
      using rpc_msg_queue = message_queue<rpc_msg_ptr>;
-@@ -462,6 +483,22 @@
+@@ -556,6 +578,22 @@ void rpc_dispatcher::send(enum rpc_cmd cmd, std::shared_ptr<const void> input, s
      future.wait();
  }
  
@@ -99,7 +100,7 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
  void rpc_dispatcher::send_async(enum rpc_cmd cmd, std::shared_ptr<const void> input, size_t input_size) {
      auto msg = std::make_shared<rpc_msg>();
      msg->cmd = cmd;
-@@ -546,7 +582,7 @@
+@@ -649,7 +687,7 @@ void rpc_dispatcher::start(const std::string & endpoint) {
      if (sock == nullptr) {
          GGML_ABORT("Failed to connect to %s\n", endpoint.c_str());
      }
@@ -108,10 +109,10 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
          GGML_ABORT("RPC handshake failed for %s\n", endpoint.c_str());
      }
      LOG_DBG("[%s] connected to %s\n", __func__, endpoint.c_str());
-@@ -561,7 +597,21 @@
-             break;
-         }
-         if (msg_ptr->cmd != RPC_CMD_NONE) {
+@@ -677,7 +715,21 @@ void rpc_dispatcher::work() {
+                      rpc_log_format_size(msg_ptr->input_size).c_str(), rpc_log_format_size(msg_ptr->output_size).c_str());
+             const bool trace = rpc_log_debug_level() >= 3;
+             const auto t0 = std::chrono::steady_clock::now();
 -            if (msg_ptr->output) {
 +            if (msg_ptr->payload) {
 +                // Zero-copy path: | cmd (1) | total_size (8) | rpc_tensor | cache_flag (1) | offset (8) | data |
@@ -131,30 +132,7 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
                  bool status = send_rpc_cmd(sock, msg_ptr->cmd, msg_ptr->input.get(), msg_ptr->input_size, msg_ptr->output, msg_ptr->output_size);
                  RPC_STATUS_ASSERT(status);
              } else {
-@@ -730,32 +765,33 @@
- // the hash cache is meant for weights, so that a model reload can skip re-sending them.
- // compute-buffer inputs (the activations ggml_backend_sched copies between backends) must not
- // take this path, otherwise with `rpc-server -c` every ubatch above the threshold is written
- // to the cache directory and later served from there.
- static bool rpc_use_hash_cache(const ggml_tensor * tensor, size_t size) {
-     return size > HASH_THRESHOLD && tensor->buffer->usage == GGML_BACKEND_BUFFER_USAGE_WEIGHTS;
- }
-
- static void ggml_backend_rpc_buffer_set_tensor(ggml_backend_buffer_t buffer, ggml_tensor * tensor, const void * data, size_t offset, size_t size) {
-     ggml_backend_rpc_buffer_context * ctx = (ggml_backend_rpc_buffer_context *)buffer->context;
-     rpc_tensor rpc_tensor = serialize_tensor(tensor);
-     uint8_t cache_flag = 0;
-     if (rpc_use_hash_cache(tensor, size)) {
-         auto request = std::make_shared<rpc_msg_set_tensor_hash_req>();
-         request->tensor = rpc_tensor;
-         request->offset = offset;
-         request->hash = fnv_hash((const uint8_t*)data, size);
-         rpc_msg_set_tensor_hash_rsp response;
-         ctx->dispatcher->send(RPC_CMD_SET_TENSOR_HASH, request, sizeof(*request), &response, sizeof(response));
-         if (response.result) {
-             // the server has the same data, no need to send it
-             return;
-         }
+@@ -885,9 +937,10 @@ static void ggml_backend_rpc_buffer_set_tensor(ggml_backend_buffer_t buffer, ggm
          // the server has no cache entry for this tensor - ask it to save one
          cache_flag = 1;
      }
@@ -167,8 +145,8 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
 +    ctx->dispatcher->send_tensor(rpc_tensor, cache_flag, offset, data, size);
  }
  
- static void ggml_backend_rpc_buffer_get_tensor(ggml_backend_buffer_t buffer, const ggml_tensor * tensor, void * data, size_t offset, size_t size) {
-@@ -1196,6 +1240,7 @@
+ static void ggml_backend_rpc_buffer_set_tensor_2d(ggml_backend_buffer_t buffer, ggml_tensor * tensor, const void * data,
+@@ -1473,6 +1526,7 @@ void rpc_server::hello(rpc_msg_hello_rsp & response) {
      response.major = RPC_PROTO_MAJOR_VERSION;
      response.minor = RPC_PROTO_MINOR_VERSION;
      response.patch = RPC_PROTO_PATCH_VERSION;
@@ -176,25 +154,24 @@ diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
      LOG_DBG("[%s] version: %d.%d.%d\n", __func__, response.major, response.minor, response.patch);
  }
  
-@@ -2136,9 +2181,11 @@
+@@ -2839,8 +2893,10 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
+             return;
          }
-         printf("Accepted client connection\n");
-         fflush(stdout);
+         LOG_INFO("Accepted client connection\n");
 -        rpc_serve_client(backends, cache_dir, client_socket);
--        printf("Client connection closed\n");
--        fflush(stdout);
+-        LOG_INFO("Client connection closed\n");
 +        std::thread([backends, cache_dir, client_socket]() mutable {
 +            rpc_serve_client(backends, cache_dir, client_socket);
-+            printf("Client connection closed\n");
-+            fflush(stdout);
++            LOG_INFO("Client connection closed\n");
 +        }).detach();
      }
      rpc_transport_shutdown();
      for (auto backend : backends) {
 diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
+index 22b38e00f..f686d6432 100644
 --- a/ggml/src/ggml-rpc/transport.cpp
 +++ b/ggml/src/ggml-rpc/transport.cpp
-@@ -125,6 +125,7 @@
+@@ -128,6 +128,7 @@ struct socket_t::impl {
      impl(sockfd_t fd) : use_rdma(false), fd(fd) {}
      ~impl();
      bool send_data(const void * data, size_t size);
@@ -202,7 +179,7 @@ diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
      bool recv_data(void * data, size_t size);
      bool flush();
      void get_caps(uint8_t * local_caps);
-@@ -501,6 +502,34 @@
+@@ -556,6 +557,34 @@ bool socket_t::impl::send_data(const void * data, size_t size) {
      return true;
  }
  
@@ -222,7 +199,7 @@ diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
 +        size_t size_to_send = std::min(size - bytes_sent, MAX_CHUNK_SIZE);
 +        ssize_t n = send(fd, (const char *)data + bytes_sent, size_to_send, MSG_MORE);
 +        if (n < 0) {
-+            GGML_LOG_ERROR("send (MSG_MORE) failed (bytes_sent=%zu, size_to_send=%zu)\n",
++            LOG_ERROR("send (MSG_MORE) failed (bytes_sent=%zu, size_to_send=%zu)\n",
 +                           bytes_sent, size_to_send);
 +            return false;
 +        }
@@ -235,9 +212,9 @@ diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
 +}
 +
  bool socket_t::impl::recv_data(void * data, size_t size) {
+     LOG_DBG3("[%s] transport: %s, size: %s\n", __func__, use_rdma ? "RDMA" : "TCP", rpc_log_format_size(size).c_str());
  #ifdef GGML_RPC_RDMA_APPLE
-     if (use_rdma) {
-@@ -604,6 +633,10 @@
+@@ -667,6 +696,10 @@ bool socket_t::send_data(const void * data, size_t size) {
      return pimpl->send_data(data, size);
  }
  
@@ -248,7 +225,7 @@ diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
  bool socket_t::recv_data(void * data, size_t size) {
      return pimpl->recv_data(data, size);
  }
-@@ -674,7 +707,7 @@
+@@ -742,7 +775,7 @@ socket_ptr socket_t::create_server(const char * host, int port) {
      if (bind(sockfd, (struct sockaddr *) &serv_addr, sizeof(serv_addr)) < 0) {
          return nullptr;
      }
@@ -256,11 +233,12 @@ diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
 +    if (listen(sockfd, 128) < 0) {
          return nullptr;
      }
-     return socket_ptr(new socket_t(std::make_unique<impl>(sockfd)));
+     LOG_DBG("[%s] listening on %s:%d\n", __func__, host, port);
 diff --git a/ggml/src/ggml-rpc/transport.h b/ggml/src/ggml-rpc/transport.h
+index 59b8845c0..8be1a3225 100644
 --- a/ggml/src/ggml-rpc/transport.h
 +++ b/ggml/src/ggml-rpc/transport.h
-@@ -14,6 +14,7 @@
+@@ -14,6 +14,7 @@ struct socket_t {
      ~socket_t();
  
      bool send_data(const void * data, size_t size);
