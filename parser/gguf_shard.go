@@ -1,9 +1,11 @@
 package parser
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 )
 
@@ -102,6 +104,10 @@ func GroupGGUFShards(files []string) ([]GGUFShardSet, []string) {
 			Shards:     shards,
 		})
 	}
+
+	slices.SortFunc(shardSets, func(a, b GGUFShardSet) int {
+		return cmp.Compare(a.BaseName, b.BaseName)
+	})
 
 	return shardSets, singles
 }
