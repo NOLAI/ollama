@@ -1,0 +1,47 @@
+diff --git a/tools/mtmd/mtmd-helper-video-ffmpeg.cpp b/tools/mtmd/mtmd-helper-video-ffmpeg.cpp
+index 836673ef0..30017af33 100644
+--- a/tools/mtmd/mtmd-helper-video-ffmpeg.cpp
++++ b/tools/mtmd/mtmd-helper-video-ffmpeg.cpp
+@@ -155,13 +155,31 @@ struct ffmpeg_video {
+     }
+ 
+     bool probe(mtmd_helper_video_stream_info & info) {
++        // FFmpeg < 5 has no stream_side_data section and rejects the whole
++        // -show_entries argument, so retry with the older side_data spelling
++        // (e.g. ffprobe 4.4 on EL8/rpmfusion)
++        static const char * entries[] = {
++            "stream=width,height,sample_aspect_ratio,r_frame_rate,nb_frames,duration,start_time:stream_side_data=rotation",
++            "stream=width,height,sample_aspect_ratio,r_frame_rate,nb_frames,duration,start_time:side_data=rotation",
++        };
++        const mtmd_helper_video_stream_info orig = info;
++        for (const char * e : entries) {
++            info = orig;
++            if (probe_entries(info, e)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    bool probe_entries(mtmd_helper_video_stream_info & info, const char * show_entries) {
+         // cache: makes stdin seekable; without it ffprobe reports width/height 0
+         // for mp4 files whose moov atom sits at the end
+         const char * input_arg = is_buf_input() ? "cache:pipe:0" : path.c_str();
+         std::vector<const char *> cmd = {
+             ffprobe_bin.c_str(),
+             "-v", "quiet",
+-            "-show_entries", "stream=width,height,sample_aspect_ratio,r_frame_rate,nb_frames,duration,start_time:stream_side_data=rotation",
++            "-show_entries", show_entries,
+             "-select_streams", "v:0",
+             "-of", "default=noprint_wrappers=1",
+         };
+@@ -375,7 +393,8 @@ void * ffmpeg_open(void * user_data, const char * path, const unsigned char * bu
+         v->path = path;
+     }
+     if (!v->probe(*info)) {
+-        LOG_ERR("%s: ffprobe failed for '%s' (is ffprobe in PATH?)\n", __func__, v->is_buf_input() ? "<buffer>" : v->path.c_str());
++        // a missing ffprobe is reported by probe() as "failed to launch ffprobe"
++        LOG_ERR("%s: ffprobe found no readable video stream in '%s'\n", __func__, v->is_buf_input() ? "<buffer>" : v->path.c_str());
+         return nullptr;
+     }
+     return v.release();
