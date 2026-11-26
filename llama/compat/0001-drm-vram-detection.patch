@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index 3e1f167e9..6086ec02a 100644
+index c014bbe5b..6f9cd68e2 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
-@@ -6165,78 +6165,73 @@ static const char * ggml_backend_cuda_device_get_description(ggml_backend_dev_t
+@@ -6223,78 +6223,73 @@ static const char * ggml_backend_cuda_device_get_description(ggml_backend_dev_t
  }
  
  #if defined(__linux__)
@@ -137,7 +137,7 @@ index 3e1f167e9..6086ec02a 100644
  }
  #endif // defined(__linux__)
  
-@@ -6252,27 +6247,20 @@ static void ggml_backend_cuda_device_get_memory(ggml_backend_dev_t dev, size_t *
+@@ -6310,27 +6305,20 @@ static void ggml_backend_cuda_device_get_memory(ggml_backend_dev_t dev, size_t *
          return;
      }
  

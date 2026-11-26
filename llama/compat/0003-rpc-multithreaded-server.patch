@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index 3be0240d4..81a472bdd 100644
+index f412aca33..1cd0b824d 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
-@@ -17,6 +17,7 @@
+@@ -18,6 +18,7 @@
  #include <future>
  #include <memory>
  #include <mutex>
@@ -10,7 +10,7 @@ index 3be0240d4..81a472bdd 100644
  #include <unordered_map>
  #include <unordered_set>
  #include <cstring>
-@@ -381,15 +382,20 @@ static bool parse_endpoint(const std::string & endpoint, std::string & host, int
+@@ -477,15 +478,20 @@ static bool parse_endpoint(const std::string & endpoint, std::string & host, int
  // request_data is input followed by an optional payload, so large data does not need to be copied into input
  // No response
  static bool send_rpc_cmd_payload(socket_ptr sock, enum rpc_cmd cmd, const void * input, size_t input_size, const void * payload, size_t payload_size) {
@@ -34,7 +34,7 @@ index 3be0240d4..81a472bdd 100644
          return false;
      }
      if (payload_size > 0 && !sock->send_data(payload, payload_size)) {
-@@ -3061,8 +3067,10 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
+@@ -2769,8 +2775,10 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
              return;
          }
          LOG_INFO("Accepted client connection\n");

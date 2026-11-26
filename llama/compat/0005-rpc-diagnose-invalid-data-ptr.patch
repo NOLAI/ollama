@@ -1,20 +1,19 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index 81a472bdd..28b7016ae 100644
+index 1cd0b824d..2cee59ec7 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
-@@ -2164,7 +2164,14 @@ ggml_tensor * rpc_server::create_node(uint64_t id,
-         return nullptr;
-     }
-     if (result->buffer == nullptr && result->data != nullptr) {
--        LOG_ERROR("[%s] invalid data ptr\n", __func__);
-+        // Name the tensor and the buffer handle the client referenced: the
-+        // handle was not in this connection's buffer set, so either it was
-+        // already freed or it belongs to a different connection.
-+        LOG_ERROR("[%s] invalid data ptr: tensor '%s' op=%s type=%s "
-+                  "buffer=0x%" PRIx64 " data=0x%" PRIx64 " view_src=0x%" PRIx64 "\n",
-+                  __func__, tensor->name, ggml_op_name((ggml_op) tensor->op),
-+                  ggml_type_name((ggml_type) tensor->type),
-+                  tensor->buffer, tensor->data, tensor->view_src);
-         return nullptr;
-     }
-     tensor_map[id] = result;
+@@ -2156,7 +2156,13 @@ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
+             return false;
+         }
+         if (result->buffer == nullptr && result->data != nullptr) {
+-            LOG_ERROR("[%s] tensor %u (id=%" PRIu64 ") has a data pointer but no buffer\n", __func__, i, wire.id);
++            // Name the tensor and the buffer handle the client referenced: the
++            // handle was not in this connection's buffer set, so either it was
++            // already freed or it belongs to a different connection.
++            LOG_ERROR("[%s] tensor %u (id=%" PRIu64 ") has a data pointer but no buffer: tensor '%.*s' op=%s type=%s "
++                      "buffer=0x%" PRIx64 " data=0x%" PRIx64 "\n", __func__, i, wire.id,
++                      (int) sizeof(wire.name), wire.name, ggml_op_name((ggml_op) wire.op),
++                      ggml_type_name((ggml_type) wire.type), wire.buffer, wire.data);
+             return false;
+         }
+         if (wire.id == 0 || !tensor_idx.emplace(wire.id, i).second) {
