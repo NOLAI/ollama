@@ -20,7 +20,7 @@ index ed59079a4..878838c1b 100644
      std::vector<std::pair<size_t, size_t>> mmaps_used;
  
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index 4cb04097e..fb288de4e 100644
+index 06eb7c929..dbb276052 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
 @@ -32,6 +32,7 @@
@@ -31,7 +31,7 @@ index 4cb04097e..fb288de4e 100644
  #include <map>
  #include <numeric>
  #include <regex>
-@@ -2039,8 +2040,29 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
+@@ -2235,8 +2236,29 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
      }
  
      // load tensor data

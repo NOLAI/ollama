@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index c610e6d8a..e16996bec 100644
+index 81a472bdd..28b7016ae 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
-@@ -2138,7 +2138,14 @@ ggml_tensor * rpc_server::create_node(uint64_t id,
+@@ -2164,7 +2164,14 @@ ggml_tensor * rpc_server::create_node(uint64_t id,
          return nullptr;
      }
      if (result->buffer == nullptr && result->data != nullptr) {

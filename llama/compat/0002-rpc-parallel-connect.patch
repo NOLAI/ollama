@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index 49f11073e..40a41f274 100644
+index dbd7dd467..3be0240d4 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
-@@ -707,19 +707,37 @@ rpc_dispatcher::~rpc_dispatcher() {
+@@ -721,21 +721,39 @@ rpc_dispatcher::~rpc_dispatcher() {
  
  static std::shared_ptr<rpc_dispatcher> get_dispatcher(const std::string & endpoint) {
      static std::mutex mutex;
@@ -28,7 +28,9 @@ index 49f11073e..40a41f274 100644
 +    // endpoints can connect in parallel (e.g. during initial model load with
 +    // many RPC workers).
      auto dispatcher = std::make_shared<rpc_dispatcher>();
-     dispatcher->start(endpoint);
+     if (!dispatcher->start(endpoint)) {
+         return nullptr;
+     }
 -    dispatchers[endpoint] = dispatcher;
 +
 +    // Re-acquire lock to store the new dispatcher, checking for a race where

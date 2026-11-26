@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index 40a41f274..c610e6d8a 100644
+index 3be0240d4..81a472bdd 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
 @@ -17,6 +17,7 @@
@@ -10,151 +10,31 @@ index 40a41f274..c610e6d8a 100644
  #include <unordered_map>
  #include <unordered_set>
  #include <cstring>
-@@ -125,11 +126,13 @@ struct rpc_msg_hello_req {
-     uint8_t conn_caps[RPC_CONN_CAPS_SIZE];
- };
- 
-+static constexpr uint8_t RPC_HELLO_FLAG_HAS_CACHE = 0x01;
-+
- struct rpc_msg_hello_rsp {
-     uint8_t major;
-     uint8_t minor;
-     uint8_t patch;
--    uint8_t padding;
-+    uint8_t flags;
-     uint8_t conn_caps[RPC_CONN_CAPS_SIZE];
- };
- 
-@@ -417,10 +420,14 @@ static inline void rpc_cpu_relax() {
- #endif
- }
- 
-+// Per-endpoint cache capability flag, set during negotiate_hello.
-+static std::unordered_map<std::string, bool> endpoint_has_cache;
-+static std::mutex endpoint_has_cache_mutex;
-+
- // Performs HELLO handshake with transport auto-negotiation.
- // Advertises local capabilities via conn_caps; if the server responds with
- // matching capabilities, the socket is upgraded transparently.
--static bool negotiate_hello(const std::shared_ptr<socket_t> & sock) {
-+static bool negotiate_hello(const std::shared_ptr<socket_t> & sock, const std::string & endpoint) {
-     rpc_msg_hello_req request = {};
-     rpc_msg_hello_rsp response = {};
- 
-@@ -436,6 +443,11 @@ static bool negotiate_hello(const std::shared_ptr<socket_t> & sock) {
+@@ -381,15 +382,20 @@ static bool parse_endpoint(const std::string & endpoint, std::string & host, int
+ // request_data is input followed by an optional payload, so large data does not need to be copied into input
+ // No response
+ static bool send_rpc_cmd_payload(socket_ptr sock, enum rpc_cmd cmd, const void * input, size_t input_size, const void * payload, size_t payload_size) {
++    // When a payload follows, send the header with MSG_MORE so the kernel
++    // coalesces it with the payload instead of emitting tiny segments.
++    auto send_header = [&](const void * data, size_t size) {
++        return payload_size > 0 ? sock->send_data_more(data, size) : sock->send_data(data, size);
++    };
+     uint8_t cmd_byte = cmd;
+-    if (!sock->send_data(&cmd_byte, sizeof(cmd_byte))) {
++    if (!send_header(&cmd_byte, sizeof(cmd_byte))) {
+         return false;
      }
- 
-     sock->update_caps(response.conn_caps);
-+
-+    {
-+        std::lock_guard<std::mutex> lock(endpoint_has_cache_mutex);
-+        endpoint_has_cache[endpoint] = (response.flags & RPC_HELLO_FLAG_HAS_CACHE) != 0;
-+    }
-     LOG_DBG("[%s] handshake ok: server version %d.%d.%d, transport: %s\n",
-             __func__, response.major, response.minor, response.patch, sock->transport_name());
-     return true;
-@@ -500,6 +512,9 @@ public:
-     void send(enum rpc_cmd cmd, std::shared_ptr<const void> input, size_t input_size, void * output, size_t output_size);
-     void send_async(enum rpc_cmd cmd, std::shared_ptr<const void> input, size_t input_size);
-     void send_async(enum rpc_cmd cmd, std::shared_ptr<const void> input, size_t input_size, void * output, size_t output_size);
-+    // Zero-copy SET_TENSOR: header and payload are sent from the worker thread
-+    // with MSG_MORE so the kernel coalesces them without an intermediate copy.
-+    void send_tensor(const rpc_tensor & tensor, uint8_t cache_flag, uint64_t offset, const void * data, size_t size);
- 
-     ggml_backend_event_t event_new(ggml_backend_dev_t dev);
-     void event_free(ggml_backend_event_t event);
-@@ -523,6 +538,13 @@ private:
-         void                        * output;
-         size_t                        output_size;
-         std::promise<void>            completion;
-+        // Zero-copy SET_TENSOR payload: when payload is non-null the worker
-+        // writes tensor_hdr followed by payload directly to the socket.
-+        const void                  * payload      = nullptr;
-+        size_t                        payload_size = 0;
-+        rpc_tensor                    tensor_hdr   = {};
-+        uint8_t                       tensor_cache_flag = 0;
-+        uint64_t                      tensor_off   = 0;
-     };
-     using rpc_msg_ptr   = std::shared_ptr<rpc_msg>;
-     using rpc_msg_queue = message_queue<rpc_msg_ptr>;
-@@ -556,6 +578,22 @@ void rpc_dispatcher::send(enum rpc_cmd cmd, std::shared_ptr<const void> input, s
-     future.wait();
- }
- 
-+void rpc_dispatcher::send_tensor(const rpc_tensor & tensor, uint8_t cache_flag, uint64_t offset, const void * data, size_t size) {
-+    auto msg = std::make_shared<rpc_msg>();
-+    msg->cmd          = RPC_CMD_SET_TENSOR;
-+    msg->input_size   = 0;
-+    msg->output       = nullptr;
-+    msg->output_size  = 0;
-+    msg->tensor_hdr   = tensor;
-+    msg->tensor_cache_flag = cache_flag;
-+    msg->tensor_off   = offset;
-+    msg->payload      = data;
-+    msg->payload_size = size;
-+    GGML_ASSERT(queue.push(msg));
-+    // Block until sent: the caller owns `data` and may free it on return.
-+    msg->completion.get_future().wait();
-+}
-+
- void rpc_dispatcher::send_async(enum rpc_cmd cmd, std::shared_ptr<const void> input, size_t input_size) {
-     auto msg = std::make_shared<rpc_msg>();
-     msg->cmd = cmd;
-@@ -649,7 +687,7 @@ void rpc_dispatcher::start(const std::string & endpoint) {
-     if (sock == nullptr) {
-         GGML_ABORT("Failed to connect to %s\n", endpoint.c_str());
+     const size_t request_size = input_size + payload_size;
+-    if (!sock->send_data(&request_size, sizeof(request_size))) {
++    if (!send_header(&request_size, sizeof(request_size))) {
+         return false;
      }
--    if (!negotiate_hello(sock)) {
-+    if (!negotiate_hello(sock, endpoint)) {
-         GGML_ABORT("RPC handshake failed for %s\n", endpoint.c_str());
+-    if (!sock->send_data(input, input_size)) {
++    if (!send_header(input, input_size)) {
+         return false;
      }
-     LOG_DBG("[%s] connected to %s\n", __func__, endpoint.c_str());
-@@ -677,7 +715,21 @@ void rpc_dispatcher::work() {
-                      rpc_log_format_size(msg_ptr->input_size).c_str(), rpc_log_format_size(msg_ptr->output_size).c_str());
-             const bool trace = rpc_log_debug_level() >= 3;
-             const auto t0 = std::chrono::steady_clock::now();
--            if (msg_ptr->output) {
-+            if (msg_ptr->payload) {
-+                // Zero-copy path: | cmd (1) | total_size (8) | rpc_tensor | cache_flag (1) | offset (8) | data |
-+                // sent with MSG_MORE so the kernel coalesces into one write.
-+                uint8_t  cmd_byte   = msg_ptr->cmd;
-+                uint64_t total_size = sizeof(rpc_tensor) + sizeof(uint8_t) + sizeof(uint64_t) + msg_ptr->payload_size;
-+                bool status =
-+                    sock->send_data_more(&cmd_byte,             sizeof(cmd_byte))   &&
-+                    sock->send_data_more(&total_size,           sizeof(total_size)) &&
-+                    sock->send_data_more(&msg_ptr->tensor_hdr,  sizeof(rpc_tensor)) &&
-+                    sock->send_data_more(&msg_ptr->tensor_cache_flag, sizeof(uint8_t)) &&
-+                    sock->send_data_more(&msg_ptr->tensor_off,  sizeof(uint64_t))   &&
-+                    sock->send_data(msg_ptr->payload, msg_ptr->payload_size)        &&
-+                    sock->flush();
-+                RPC_STATUS_ASSERT(status);
-+            } else if (msg_ptr->output) {
-                 bool status = send_rpc_cmd(sock, msg_ptr->cmd, msg_ptr->input.get(), msg_ptr->input_size, msg_ptr->output, msg_ptr->output_size);
-                 RPC_STATUS_ASSERT(status);
-             } else {
-@@ -885,9 +937,10 @@ static void ggml_backend_rpc_buffer_set_tensor(ggml_backend_buffer_t buffer, ggm
-         // the server has no cache entry for this tensor - ask it to save one
-         cache_flag = 1;
-     }
--    size_t input_size;
--    auto input = serialize_set_tensor(rpc_tensor, cache_flag, offset, data, size, input_size);
--    ctx->dispatcher->send(RPC_CMD_SET_TENSOR, input, input_size);
-+    // Zero-copy: the dispatcher writes | rpc_tensor | cache_flag | offset | data |
-+    // straight to the socket from its worker thread, avoiding an input_size-byte
-+    // heap copy that serialize_set_tensor would otherwise need.
-+    ctx->dispatcher->send_tensor(rpc_tensor, cache_flag, offset, data, size);
- }
- 
- static void ggml_backend_rpc_buffer_set_tensor_2d(ggml_backend_buffer_t buffer, ggml_tensor * tensor, const void * data,
-@@ -1473,6 +1526,7 @@ void rpc_server::hello(rpc_msg_hello_rsp & response) {
-     response.major = RPC_PROTO_MAJOR_VERSION;
-     response.minor = RPC_PROTO_MINOR_VERSION;
-     response.patch = RPC_PROTO_PATCH_VERSION;
-+    response.flags = cache_dir ? RPC_HELLO_FLAG_HAS_CACHE : 0;
-     LOG_DBG("[%s] version: %d.%d.%d\n", __func__, response.major, response.minor, response.patch);
- }
- 
-@@ -2839,8 +2893,10 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
+     if (payload_size > 0 && !sock->send_data(payload, payload_size)) {
+@@ -3061,8 +3067,10 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
              return;
          }
          LOG_INFO("Accepted client connection\n");
@@ -168,10 +48,10 @@ index 40a41f274..c610e6d8a 100644
      rpc_transport_shutdown();
      for (auto backend : backends) {
 diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
-index 22b38e00f..f686d6432 100644
+index c7d9f5321..e5b7be296 100644
 --- a/ggml/src/ggml-rpc/transport.cpp
 +++ b/ggml/src/ggml-rpc/transport.cpp
-@@ -128,6 +128,7 @@ struct socket_t::impl {
+@@ -133,6 +133,7 @@ struct socket_t::impl {
      impl(sockfd_t fd) : use_rdma(false), fd(fd) {}
      ~impl();
      bool send_data(const void * data, size_t size);
@@ -179,7 +59,7 @@ index 22b38e00f..f686d6432 100644
      bool recv_data(void * data, size_t size);
      bool flush();
      void get_caps(uint8_t * local_caps);
-@@ -556,6 +557,34 @@ bool socket_t::impl::send_data(const void * data, size_t size) {
+@@ -571,6 +572,34 @@ bool socket_t::impl::send_data(const void * data, size_t size) {
      return true;
  }
  
@@ -214,7 +94,7 @@ index 22b38e00f..f686d6432 100644
  bool socket_t::impl::recv_data(void * data, size_t size) {
      LOG_DBG3("[%s] transport: %s, size: %s\n", __func__, use_rdma ? "RDMA" : "TCP", rpc_log_format_size(size).c_str());
  #ifdef GGML_RPC_RDMA_APPLE
-@@ -667,6 +696,10 @@ bool socket_t::send_data(const void * data, size_t size) {
+@@ -682,6 +711,10 @@ bool socket_t::send_data(const void * data, size_t size) {
      return pimpl->send_data(data, size);
  }
  
@@ -225,7 +105,7 @@ index 22b38e00f..f686d6432 100644
  bool socket_t::recv_data(void * data, size_t size) {
      return pimpl->recv_data(data, size);
  }
-@@ -742,7 +775,7 @@ socket_ptr socket_t::create_server(const char * host, int port) {
+@@ -757,7 +790,7 @@ socket_ptr socket_t::create_server(const char * host, int port) {
      if (bind(sockfd, (struct sockaddr *) &serv_addr, sizeof(serv_addr)) < 0) {
          return nullptr;
      }
