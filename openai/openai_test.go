@@ -157,6 +157,52 @@ func TestFromChatRequest_WithImage(t *testing.T) {
 	}
 }
 
+func TestFromChatRequest_WithVideo(t *testing.T) {
+	video := append([]byte{0x00, 0x00, 0x00, 0x18}, []byte("ftypmp42")...)
+	dataURL := "data:video/mp4;base64," + base64.StdEncoding.EncodeToString(video)
+
+	cases := []struct {
+		name    string
+		part    string
+		wantErr string
+	}{
+		{name: "input_video data", part: `{"type":"input_video","input_video":{"data":"` + dataURL + `"}}`},
+		{name: "input_video url", part: `{"type":"input_video","input_video":{"url":"` + dataURL + `"}}`},
+		{name: "video_url object", part: `{"type":"video_url","video_url":{"url":"` + dataURL + `"}}`},
+		{name: "video_url string", part: `{"type":"video_url","video_url":"` + dataURL + `"}`},
+		{name: "input_video string", part: `{"type":"input_video","input_video":"` + dataURL + `"}`, wantErr: "invalid input_video format: missing data"},
+		{name: "video_url missing url", part: `{"type":"video_url","video_url":{}}`, wantErr: "invalid video_url format: missing data"},
+		{name: "video_url wrong type", part: `{"type":"video_url","video_url":1}`, wantErr: "invalid video_url format"},
+		{name: "video_url remote", part: `{"type":"video_url","video_url":{"url":"https://example.com/v.mp4"}}`, wantErr: "video URLs are not currently supported"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var req ChatCompletionRequest
+			if err := json.Unmarshal([]byte(`{"model":"test-model","messages":[{"role":"user","content":[`+tc.part+`]}]}`), &req); err != nil {
+				t.Fatal(err)
+			}
+
+			result, err := FromChatRequest(req)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("expected error containing %q, got %v", tc.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(result.Messages) != 1 || len(result.Messages[0].Images) != 1 {
+				t.Fatalf("expected 1 message with 1 video, got %+v", result.Messages)
+			}
+			if string(result.Messages[0].Images[0]) != string(video) {
+				t.Error("video data mismatch")
+			}
+		})
+	}
+}
+
 func TestFromChatRequest_ToolMessageArrayContent(t *testing.T) {
 	var req ChatCompletionRequest
 	if err := json.Unmarshal([]byte(`{"model":"test-model","messages":[

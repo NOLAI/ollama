@@ -686,17 +686,23 @@ func FromChatRequest(r ChatCompletionRequest, thinking ...*model.Thinking) (*api
 						return nil, fmt.Errorf("invalid input_audio base64 data: %w", err)
 					}
 					messages = append(messages, api.Message{Role: msg.Role, Images: []api.ImageData{audioBytes}})
-				case "input_video":
-					videoMap, ok := data["input_video"].(map[string]any)
-					if !ok {
-						return nil, errors.New("invalid input_video format")
+				case "input_video", "video_url":
+					// video_url is the OpenAI-style name (used by LiteLLM and
+					// others); like image_url it may be an object or a bare string
+					partType := data["type"].(string)
+					var url string
+					switch v := data[partType].(type) {
+					case map[string]any:
+						if url, ok = v["data"].(string); !ok {
+							url, ok = v["url"].(string)
+						}
+					case string:
+						url, ok = v, partType == "video_url"
+					default:
+						return nil, fmt.Errorf("invalid %s format", partType)
 					}
-					url, ok := videoMap["data"].(string)
 					if !ok {
-						url, ok = videoMap["url"].(string)
-					}
-					if !ok {
-						return nil, errors.New("invalid input_video format: missing data")
+						return nil, fmt.Errorf("invalid %s format: missing data", partType)
 					}
 
 					video, err := decodeVideoURL(url)
