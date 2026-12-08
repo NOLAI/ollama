@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index 1cd0b824d..2cee59ec7 100644
+index d20c3af4e..54f2cba93 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
-@@ -2156,7 +2156,13 @@ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
+@@ -1759,7 +1759,13 @@ bool rpc_server::deserialize_tensors(struct ggml_context * ctx, const rpc_tensor
              return false;
          }
          if (result->buffer == nullptr && result->data != nullptr) {

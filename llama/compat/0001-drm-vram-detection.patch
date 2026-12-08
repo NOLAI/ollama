@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index c014bbe5b..6f9cd68e2 100644
+index c94ed7c31..8d52e71f3 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
-@@ -6223,78 +6223,73 @@ static const char * ggml_backend_cuda_device_get_description(ggml_backend_dev_t
+@@ -4013,78 +4013,73 @@ static const char * ggml_backend_cuda_device_get_description(ggml_backend_dev_t
  }
  
  #if defined(__linux__)
@@ -114,6 +114,13 @@ index c014bbe5b..6f9cd68e2 100644
          }
  
 -        line = line_next;
+-    }
+-
+-    if (huge_tlb_total_pages != 0 && huge_tlb_total_pages != -1) {
+-        *available_memory_kb = huge_tlb_free_pages * huge_tlb_page_size;
+-
+-        // Hugetlbfs pages are not swappable.
+-        *free_swap_kb = 0;
 +        *total = vram_total + gtt_total;
 +        *free  = (vram_total - vram_used) + (gtt_total - gtt_used);
 +        GGML_LOG_DEBUG("%s: pci=%s vram_total=%" PRIu64 " vram_used=%" PRIu64
@@ -123,13 +130,6 @@ index c014bbe5b..6f9cd68e2 100644
 +        break;
      }
 -
--    if (huge_tlb_total_pages != 0 && huge_tlb_total_pages != -1) {
--        *available_memory_kb = huge_tlb_free_pages * huge_tlb_page_size;
--
--        // Hugetlbfs pages are not swappable.
--        *free_swap_kb = 0;
--    }
--
 -    GGML_LOG_DEBUG("%s: final available_memory_kb: %ld\n", __func__, *available_memory_kb);
 -    return true;
 +    globfree(&gl);
@@ -137,7 +137,7 @@ index c014bbe5b..6f9cd68e2 100644
  }
  #endif // defined(__linux__)
  
-@@ -6310,27 +6305,20 @@ static void ggml_backend_cuda_device_get_memory(ggml_backend_dev_t dev, size_t *
+@@ -4100,27 +4095,20 @@ static void ggml_backend_cuda_device_get_memory(ggml_backend_dev_t dev, size_t *
          return;
      }
  

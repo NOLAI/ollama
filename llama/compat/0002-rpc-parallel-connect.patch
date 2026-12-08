@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index b02425459..f412aca33 100644
+index fe1a60268..11676ef3d 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
-@@ -847,21 +847,39 @@ rpc_dispatcher::~rpc_dispatcher() {
+@@ -884,21 +884,39 @@ rpc_dispatcher::~rpc_dispatcher() {
  
  static std::shared_ptr<rpc_dispatcher> get_dispatcher(const std::string & endpoint) {
      static std::mutex mutex;

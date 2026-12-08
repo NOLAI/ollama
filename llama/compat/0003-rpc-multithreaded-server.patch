@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index f412aca33..1cd0b824d 100644
+index 11676ef3d..d20c3af4e 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
 @@ -18,6 +18,7 @@
@@ -10,7 +10,7 @@ index f412aca33..1cd0b824d 100644
  #include <unordered_map>
  #include <unordered_set>
  #include <cstring>
-@@ -477,15 +478,20 @@ static bool parse_endpoint(const std::string & endpoint, std::string & host, int
+@@ -514,15 +515,20 @@ static bool parse_endpoint(const std::string & endpoint, std::string & host, int
  // request_data is input followed by an optional payload, so large data does not need to be copied into input
  // No response
  static bool send_rpc_cmd_payload(socket_ptr sock, enum rpc_cmd cmd, const void * input, size_t input_size, const void * payload, size_t payload_size) {
@@ -34,7 +34,7 @@ index f412aca33..1cd0b824d 100644
          return false;
      }
      if (payload_size > 0 && !sock->send_data(payload, payload_size)) {
-@@ -2769,8 +2775,10 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
+@@ -2851,8 +2857,10 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
              return;
          }
          LOG_INFO("Accepted client connection\n");
@@ -48,18 +48,18 @@ index f412aca33..1cd0b824d 100644
      rpc_transport_shutdown();
      for (auto backend : backends) {
 diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
-index c7d9f5321..e5b7be296 100644
+index 1fb17482e..e50663901 100644
 --- a/ggml/src/ggml-rpc/transport.cpp
 +++ b/ggml/src/ggml-rpc/transport.cpp
-@@ -133,6 +133,7 @@ struct socket_t::impl {
-     impl(sockfd_t fd) : use_rdma(false), fd(fd) {}
+@@ -209,6 +209,7 @@ struct socket_t::impl {
+     impl(sockfd_t fd, bool listen_side = false) : use_rdma(false), listen_side(listen_side), fd(fd) {}
      ~impl();
      bool send_data(const void * data, size_t size);
 +    bool send_data_more(const void * data, size_t size);
      bool recv_data(void * data, size_t size);
      bool flush();
      void get_caps(uint8_t * local_caps);
-@@ -571,6 +572,34 @@ bool socket_t::impl::send_data(const void * data, size_t size) {
+@@ -826,6 +827,34 @@ bool socket_t::impl::send_data(const void * data, size_t size) {
      return true;
  }
  
@@ -94,7 +94,7 @@ index c7d9f5321..e5b7be296 100644
  bool socket_t::impl::recv_data(void * data, size_t size) {
      LOG_DBG3("[%s] transport: %s, size: %s\n", __func__, use_rdma ? "RDMA" : "TCP", rpc_log_format_size(size).c_str());
  #ifdef GGML_RPC_RDMA_APPLE
-@@ -682,6 +711,10 @@ bool socket_t::send_data(const void * data, size_t size) {
+@@ -963,6 +992,10 @@ bool socket_t::send_data(const void * data, size_t size) {
      return pimpl->send_data(data, size);
  }
  
@@ -105,7 +105,7 @@ index c7d9f5321..e5b7be296 100644
  bool socket_t::recv_data(void * data, size_t size) {
      return pimpl->recv_data(data, size);
  }
-@@ -757,7 +790,7 @@ socket_ptr socket_t::create_server(const char * host, int port) {
+@@ -1038,7 +1071,7 @@ socket_ptr socket_t::create_server(const char * host, int port) {
      if (bind(sockfd, (struct sockaddr *) &serv_addr, sizeof(serv_addr)) < 0) {
          return nullptr;
      }

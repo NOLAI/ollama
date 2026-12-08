@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index 2cee59ec7..ff83d71fb 100644
+index 54f2cba93..21bd8be03 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
-@@ -1579,6 +1579,31 @@ static bool rpc_check_node(const ggml_tensor * node) {
+@@ -1590,6 +1590,31 @@ static bool rpc_check_node(const ggml_tensor * node) {
      return true;
  }
  
@@ -34,7 +34,7 @@ index 2cee59ec7..ff83d71fb 100644
  class rpc_server {
  public:
      rpc_server(std::vector<ggml_backend_t> all_backends, const char * cache_dir)
-@@ -2208,7 +2233,7 @@ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
+@@ -2285,7 +2310,7 @@ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
      }
      const std::chrono::duration<double, std::milli> deserialize_ms = std::chrono::steady_clock::now() - t_deserialize;
  
@@ -43,7 +43,7 @@ index 2cee59ec7..ff83d71fb 100644
      GGML_ASSERT(status == GGML_STATUS_SUCCESS && "Unsuccessful graph computations are not supported with RPC");
      sg.graph = graph;
      LOG_DBG3("[%s] device: %u, graph build: %.3f ms\n", __func__, device, deserialize_ms.count());
-@@ -2227,7 +2252,7 @@ bool rpc_server::graph_recompute(const rpc_msg_graph_recompute_req & request) {
+@@ -2304,7 +2329,7 @@ bool rpc_server::graph_recompute(const rpc_msg_graph_recompute_req & request) {
      }
      ggml_cgraph * graph = it->second.graph;
      LOG_DBG("[%s] device: %u, uid: %" PRIu64 "\n", __func__, device, request.uid);
@@ -52,7 +52,7 @@ index 2cee59ec7..ff83d71fb 100644
      GGML_ASSERT(status == GGML_STATUS_SUCCESS && "Unsuccessful graph computations are not supported with RPC");
      return true;
  }
-@@ -2235,7 +2260,7 @@ bool rpc_server::graph_recompute(const rpc_msg_graph_recompute_req & request) {
+@@ -2312,7 +2337,7 @@ bool rpc_server::graph_recompute(const rpc_msg_graph_recompute_req & request) {
  // graph compute is asynchronous; commands that read or write buffer data synchronize first
  void rpc_server::sync_all_backends() {
      for (ggml_backend_t backend : backends) {
@@ -61,7 +61,7 @@ index 2cee59ec7..ff83d71fb 100644
      }
  }
  
-@@ -2466,12 +2491,12 @@ bool rpc_server::comm_allreduce_pairwise(void * comm_ctx_v, ggml_tensor ** tenso
+@@ -2543,12 +2568,12 @@ bool rpc_server::comm_allreduce_pairwise(void * comm_ctx_v, ggml_tensor ** tenso
          graph->nodes[0] = n0;
          graph->nodes[1] = n1;
          graph->n_nodes  = n1 != nullptr ? 2 : 1;
@@ -76,7 +76,7 @@ index 2cee59ec7..ff83d71fb 100644
  
      ggml_tensor * t_wire_send = nullptr;
      ggml_tensor * t_wire_recv = nullptr;
-@@ -2479,7 +2504,7 @@ bool rpc_server::comm_allreduce_pairwise(void * comm_ctx_v, ggml_tensor ** tenso
+@@ -2556,7 +2581,7 @@ bool rpc_server::comm_allreduce_pairwise(void * comm_ctx_v, ggml_tensor ** tenso
          t_wire_send = new_scratch_tensor(GGML_TYPE_BF16, 0);
          t_wire_recv = new_scratch_tensor(GGML_TYPE_BF16, ne*2);
          compute_nodes(new_cpy_node(t_dst, t_wire_send), nullptr);
