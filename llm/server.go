@@ -210,6 +210,8 @@ type CompletionRequest struct {
 	Format  json.RawMessage
 	Media   []MediaData
 	Options *api.Options
+	// JSONDocument selects model-decoded content instead of a JSON sampling grammar.
+	JSONDocument bool
 
 	Shift           bool
 	Truncate        bool
