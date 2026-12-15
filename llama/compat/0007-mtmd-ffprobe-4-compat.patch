@@ -1,8 +1,8 @@
 diff --git a/tools/mtmd/mtmd-helper-video-ffmpeg.cpp b/tools/mtmd/mtmd-helper-video-ffmpeg.cpp
-index 836673ef0..30017af33 100644
+index 998b568c1..a88fb90a1 100644
 --- a/tools/mtmd/mtmd-helper-video-ffmpeg.cpp
 +++ b/tools/mtmd/mtmd-helper-video-ffmpeg.cpp
-@@ -155,13 +155,31 @@ struct ffmpeg_video {
+@@ -169,6 +169,24 @@ struct ffmpeg_video {
      }
  
      bool probe(mtmd_helper_video_stream_info & info) {
@@ -27,15 +27,16 @@ index 836673ef0..30017af33 100644
          // cache: makes stdin seekable; without it ffprobe reports width/height 0
          // for mp4 files whose moov atom sits at the end
          const char * input_arg = is_buf_input() ? "cache:pipe:0" : path.c_str();
-         std::vector<const char *> cmd = {
+@@ -176,7 +194,7 @@ struct ffmpeg_video {
              ffprobe_bin.c_str(),
              "-v", "quiet",
+             "-show_program_version",
 -            "-show_entries", "stream=width,height,sample_aspect_ratio,r_frame_rate,nb_frames,duration,start_time:stream_side_data=rotation",
 +            "-show_entries", show_entries,
              "-select_streams", "v:0",
              "-of", "default=noprint_wrappers=1",
          };
-@@ -375,7 +393,8 @@ void * ffmpeg_open(void * user_data, const char * path, const unsigned char * bu
+@@ -399,7 +417,8 @@ void * ffmpeg_open(void * user_data, const char * path, const unsigned char * bu
          v->path = path;
      }
      if (!v->probe(*info)) {

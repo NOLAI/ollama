@@ -1,8 +1,8 @@
 diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
-index ca75d5830..419a6e40d 100644
+index d076412eb..eba766137 100644
 --- a/src/llama-model-loader.cpp
 +++ b/src/llama-model-loader.cpp
-@@ -2040,7 +2040,7 @@ bool llama_model_loader::load_all_data(
+@@ -2042,7 +2042,7 @@ bool llama_model_loader::load_all_data(
      }
  
      // check if this is the last call and do final cleanup
@@ -34,7 +34,7 @@ index e2db7395b..1bedfab9c 100644
      std::vector<std::pair<size_t, size_t>> mmaps_used;
  
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index fc63dcead..969377c03 100644
+index 0cc4421fe..8eb202d58 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
 @@ -33,6 +33,7 @@
@@ -45,7 +45,7 @@ index fc63dcead..969377c03 100644
  #include <map>
  #include <numeric>
  #include <regex>
-@@ -2169,8 +2170,29 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
+@@ -2174,8 +2175,29 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
      }
  
      // load tensor data
