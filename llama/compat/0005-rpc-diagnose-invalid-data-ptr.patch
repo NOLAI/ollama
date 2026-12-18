@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index 3ca63bf46..da1240390 100644
+index ba83a1ca9..030a9bd8b 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
 @@ -1803,7 +1803,13 @@ bool rpc_server::deserialize_tensors(struct ggml_context * ctx, const rpc_tensor

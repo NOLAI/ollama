@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index 0263183cb..19dd8bb3f 100644
+index 3b110be4e..e88fc46b3 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
 @@ -900,21 +900,39 @@ rpc_dispatcher::~rpc_dispatcher() {

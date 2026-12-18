@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index da1240390..e886b4dcf 100644
+index 030a9bd8b..169f4319a 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
 @@ -1639,6 +1639,31 @@ static bool rpc_check_node(const ggml_tensor * node) {
