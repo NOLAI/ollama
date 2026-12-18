@@ -165,14 +165,43 @@ between the two tags (`git -C $W/rebase diff refs/tags/$OLD_LLAMA refs/tags/$NEW
 If the major changed, say so prominently in the commit and the summary: all RPC
 workers and clients must be upgraded together.
 
+### 6b. What's new upstream (highlights for us)
+Collect the upstream bug fixes and new features so the report says what the
+update actually brings, not just that it merged.
+```sh
+git log --no-merges --format='%s' <old ollama tag>..<new tag>          # Ollama
+gh api "repos/ggml-org/llama.cpp/compare/$OLD_LLAMA...$NEW_LLAMA?per_page=250" \
+  --jq '.commits[].commit.message | split("\n")[0]'                    # llama.cpp
+```
+(The `$W/rebase` clone is shallow, so use `gh api` for llama.cpp history. If
+`total_commits` is over 250, page through it or note that the list is partial.)
+
+Don't paste the whole log. Pick the highlights that matter to this fork, about
+5–10 bullets per project, each split into **fixes** and **features**:
+- **Keep:** ROCm/HIP and AMD (we run gfx1151 Strix Halo, RDNA3.5): RDNA3 kernel
+  fixes and speedups, VRAM/memory detection. RPC (`ggml-rpc`, anything our
+  0002–0006 patches touch). Model loading/mmap/MoE offload. mtmd/vision/video
+  (0007, `video_url`). Ollama server, scheduler, `ollama ps`, OpenAI/Anthropic API
+  compatibility, tool calling. New model architectures that run on the llama.cpp
+  or Ollama engine. Security fixes. Anything that changes behaviour users notice.
+- **Skip:** MLX/Metal/macOS, CUDA-only, Vulkan, SYCL, OpenCL, WebGPU, Hexagon and
+  other backends we don't ship, CI, docs, tests, the llama.cpp web UI, `ollama
+  launch` integrations, cloud-only models.
+- Mention any upstream change that interacts with a NOLAI patch (e.g. a fix in
+  code 0003/0006 lock around), even if it looks minor.
+
+Put these highlights in the final report to the user (step 7). Keep them out of
+the commit messages: those only describe the merge and the patch refresh.
+
 ### 7. Commit
 Two commits on the update branch: the merge (step 1) and
 `llama: update llama.cpp to $NEW_LLAMA`. The body should list the version
 change, one line per patch saying what changed ("context/offset refresh only"
 when that's all), and the RPC protocol note. Use the format of `0802a57c1`.
 Update `ARCHITECTURE_NOTES.md` / `llama/compat/README.md` if a patch's
-target file moved. Don't push. Report to the user what changed, the test
-results (including anything skipped), and ask before pushing or merging into `main`.
+target file moved. Don't push. Report to the user what changed (including the
+upstream highlights from step 6b), the test results (including anything
+skipped), and ask before pushing or merging into `main`.
 
 ### 8. Release image (only after the user approves)
 Pushing publishes the image to Docker Hub, so ask first and name the exact tags.
